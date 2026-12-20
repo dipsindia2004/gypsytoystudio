@@ -487,8 +487,9 @@
   }
 
   // Draw crisp 3D dimension callout lines around product (cm + in)
-  function drawDimensionOverlay(ctx, proj, dims) {
-    const pad = 1.6;
+  function drawDimensionOverlay(ctx, proj, dims, cssW) {
+    const compact = cssW < 460;
+    const pad = compact ? 1.3 : 1.6;
     const hw = dims.w / 2;
     const hd = dims.d / 2;
     const h = dims.h;
@@ -501,7 +502,7 @@
 
       ctx.save();
       ctx.strokeStyle = color;
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = compact ? 1.3 : 1.6;
       ctx.setLineDash([4, 3]);
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
@@ -512,17 +513,19 @@
       // End ticks
       ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.arc(a.x, a.y, 3, 0, Math.PI * 2);
-      ctx.arc(b.x, b.y, 3, 0, Math.PI * 2);
+      ctx.arc(a.x, a.y, compact ? 2.5 : 3, 0, Math.PI * 2);
+      ctx.arc(b.x, b.y, compact ? 2.5 : 3, 0, Math.PI * 2);
       ctx.fill();
 
-      // Label pill
-      const mx = (a.x + b.x) / 2;
-      const my = (a.y + b.y) / 2;
-      ctx.font = '700 11px "Plus Jakarta Sans", system-ui, sans-serif';
+      // Label pill clamped safely inside canvas edges
+      ctx.font = compact
+        ? '700 9.5px "Plus Jakarta Sans", system-ui, sans-serif'
+        : '700 11px "Plus Jakarta Sans", system-ui, sans-serif';
       const tw = ctx.measureText(label).width;
-      const pw = tw + 12;
-      const ph = 20;
+      const pw = tw + (compact ? 10 : 12);
+      const ph = compact ? 18 : 20;
+      const mx = clamp((a.x + b.x) / 2, pw / 2 + 6, cssW - pw / 2 - 6);
+      const my = (a.y + b.y) / 2;
       ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
       ctx.strokeStyle = color;
       ctx.lineWidth = 1;
@@ -543,11 +546,11 @@
     const hIn = (dims.h / 2.54).toFixed(1).replace(/\.0$/, "");
 
     // Width (front bottom)
-    dimLine([-hw, 0, hd + pad], [hw, 0, hd + pad], `W ${dims.w} cm (${wIn}")`, "#2A6F5E");
+    dimLine([-hw, 0, hd + pad], [hw, 0, hd + pad], compact ? `W ${dims.w}cm` : `W ${dims.w} cm (${wIn}")`, "#2A6F5E");
     // Depth (right bottom)
-    dimLine([hw + pad, 0, -hd], [hw + pad, 0, hd], `D ${dims.d} cm (${dIn}")`, "#E06D53");
+    dimLine([hw + pad, 0, -hd], [hw + pad, 0, hd], compact ? `D ${dims.d}cm` : `D ${dims.d} cm (${dIn}")`, "#E06D53");
     // Height (left vertical)
-    dimLine([-hw - pad, 0, hd], [-hw - pad, h, hd], `H ${dims.h} cm (${hIn}")`, "#3B6FB6");
+    dimLine([-hw - pad, 0, hd], [-hw - pad, h, hd], compact ? `H ${dims.h}cm` : `H ${dims.h} cm (${hIn}")`, "#3B6FB6");
   }
 
   function renderProduct3D(canvas, config) {
@@ -600,7 +603,7 @@
     }
 
     if (config.showDims) {
-      drawDimensionOverlay(ctx, proj, model.dims);
+      drawDimensionOverlay(ctx, proj, model.dims, cssW);
     }
   }
 

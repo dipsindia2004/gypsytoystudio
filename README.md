@@ -16,7 +16,7 @@ A clean, distraction-free **3D Product Portfolio** showcasing all **5 handcrafte
 - `data.js` — All 5 PDF products, exact `cm` geometry, and 6 color variations.
 - `engine3d.js` — Zero-dependency 3D product renderer & scale-lineup engine.
 - `app.js` — Orbit drag controls, smooth camera presets, color/name sync, and view switching.
-- `images/` — Original studio photos and dimension sheets extracted from the PDF.
+- `Images/` — Original studio photos and dimension sheets extracted from the PDF.
 
 ## Preview & Share
-Double-click `index.html` to run locally (works 100% offline). Upload all files and `images/` to Netlify Drop, GitHub Pages, or Vercel to share as a live portfolio link.
+Double-click `index.html` to run locally (works 100% offline). Upload all files and `Images/` to Netlify Drop, GitHub Pages, or Vercel to share as a live portfolio link.

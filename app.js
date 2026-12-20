@@ -172,12 +172,13 @@
       nameBlock.hidden = true;
     }
 
-    // Swatches
+    // Swatches with active checkmark for instant clarity
     const swatchContainer = $("inspectorSwatches");
     swatchContainer.innerHTML = COLOR_KEYS.map((key) => {
       const info = COLOR_MAP[key];
       const active = key === state.colorKey ? " active" : "";
-      return `<button type="button" class="swatch-item${active}" style="background:${info.hex}" data-color-key="${escapeHtml(key)}" title="${escapeHtml(info.label)}" aria-label="${escapeHtml(info.label)}" aria-checked="${key === state.colorKey}"></button>`;
+      const mark = key === state.colorKey ? "&#10003;" : "";
+      return `<button type="button" class="swatch-item${active}" style="background:${info.hex}" data-color-key="${escapeHtml(key)}" title="${escapeHtml(info.label)}" aria-label="${escapeHtml(info.label)}" aria-checked="${key === state.colorKey}">${mark}</button>`;
     }).join("");
 
     swatchContainer.querySelectorAll(".swatch-item").forEach((btn) => {
@@ -261,6 +262,9 @@
       b.classList.toggle("active", isActive);
       b.setAttribute("aria-selected", String(isActive));
     });
+    document.querySelectorAll("[data-dock-mode]").forEach((b) => {
+      b.classList.toggle("active", b.getAttribute("data-dock-mode") === mode);
+    });
 
     $("pane3D").hidden = mode !== "3d";
     $("panePhoto").hidden = mode !== "photo";
@@ -283,6 +287,18 @@
     drawMain3D();
     drawAllSideViews();
     drawScaleLineup();
+
+    // Auto-scroll active tab into view on horizontal mobile strip
+    const activeTab = document.querySelector(`.product-tab[data-product-id="${id}"]`);
+    if (activeTab && activeTab.scrollIntoView) {
+      activeTab.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+    }
+  }
+
+  function stepProduct(delta) {
+    const idx = PRODUCTS.findIndex((item) => item.id === state.productId);
+    const nextIdx = (idx + delta + PRODUCTS.length) % PRODUCTS.length;
+    selectProduct(PRODUCTS[nextIdx].id);
   }
 
   function jumpToPreset(presetId) {
@@ -338,24 +354,49 @@
     if (keepGoing) ensureLoop();
   }
 
-  // Orbit pointer drag + wheel zoom
+  // Orbit pointer drag + touch pinch zoom + mouse wheel zoom
   function initOrbitControls() {
     const canvas = $("main3DCanvas");
+    const activePointers = new Map();
     let lastX = 0;
     let lastY = 0;
+    let lastPinchDist = null;
+
+    function getPinchDist() {
+      const pts = [...activePointers.values()];
+      if (pts.length < 2) return null;
+      return Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+    }
 
     canvas.addEventListener("pointerdown", (e) => {
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       state.isDragging = true;
       state.tweening = false;
       state.activePresetId = null;
       syncPresetHighlight();
       lastX = e.clientX;
       lastY = e.clientY;
+      lastPinchDist = getPinchDist();
       canvas.setPointerCapture(e.pointerId);
       $("dragHint").style.opacity = "0";
     });
 
     canvas.addEventListener("pointermove", (e) => {
+      if (!activePointers.has(e.pointerId)) return;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (activePointers.size >= 2) {
+        const dist = getPinchDist();
+        if (dist && lastPinchDist) {
+          const factor = dist / lastPinchDist;
+          state.zoom = clamp(state.zoom * factor, 0.72, 1.45);
+          $("zoomSlider").value = state.zoom.toFixed(2);
+          drawMain3D();
+        }
+        lastPinchDist = dist;
+        return;
+      }
+
       if (!state.isDragging) return;
       const dx = e.clientX - lastX;
       const dy = e.clientY - lastY;
@@ -367,14 +408,21 @@
     });
 
     function endDrag(e) {
-      if (!state.isDragging) return;
-      state.isDragging = false;
+      activePointers.delete(e.pointerId);
+      lastPinchDist = getPinchDist();
+      if (activePointers.size === 0) {
+        state.isDragging = false;
+        if (state.autoRotate) ensureLoop();
+      } else {
+        const remaining = [...activePointers.values()][0];
+        lastX = remaining.x;
+        lastY = remaining.y;
+      }
       try {
         canvas.releasePointerCapture(e.pointerId);
       } catch {
         // ignore
       }
-      if (state.autoRotate) ensureLoop();
     }
 
     canvas.addEventListener("pointerup", endDrag);
@@ -417,9 +465,44 @@
       });
     }
 
-    // Mode tabs
+    // Mode tabs + mobile sticky dock
     document.querySelectorAll(".mode-btn").forEach((btn) => {
       btn.addEventListener("click", () => setViewMode(btn.getAttribute("data-mode")));
+    });
+    document.querySelectorAll("[data-dock-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        setViewMode(btn.getAttribute("data-dock-mode"));
+        $("viewer").scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
+
+    // Prev / Next product buttons
+    $("prevProductBtn").addEventListener("click", () => stepProduct(-1));
+    $("nextProductBtn").addEventListener("click", () => stepProduct(1));
+
+    // One-tap 45-degree rotate buttons
+    $("rotateLeftBtn").addEventListener("click", () => {
+      state.autoRotate = false;
+      $("toggleRotateBtn").classList.remove("active");
+      state.activePresetId = null;
+      syncPresetHighlight();
+      state.targetYaw = state.yaw - 45;
+      state.targetPitch = state.pitch;
+      state.targetZoom = state.zoom;
+      state.tweening = true;
+      ensureLoop();
+    });
+
+    $("rotateRightBtn").addEventListener("click", () => {
+      state.autoRotate = false;
+      $("toggleRotateBtn").classList.remove("active");
+      state.activePresetId = null;
+      syncPresetHighlight();
+      state.targetYaw = state.yaw + 45;
+      state.targetPitch = state.pitch;
+      state.targetZoom = state.zoom;
+      state.tweening = true;
+      ensureLoop();
     });
 
     // Toggles
