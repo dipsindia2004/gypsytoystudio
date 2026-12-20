@@ -1,0 +1,687 @@
+// ============================================================================
+// GYPSY TOY STUDIO — ZERO-DEPENDENCY 3D PRODUCT RENDERER (REAL CM GEOMETRY)
+// Renders all 5 MDF wooden products accurately in 3D with lighting, thickness,
+// hollow compartments, real-time color painting, raised 3D front text/leaves,
+// dimension callouts, and synchronized all-side multi-view thumbnails.
+// ============================================================================
+
+(function (global) {
+  "use strict";
+
+  const DEG = Math.PI / 180;
+
+  function vecSub(a, b) {
+    return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  }
+  function vecCross(a, b) {
+    return [
+      a[1] * b[2] - a[2] * b[1],
+      a[2] * b[0] - a[0] * b[2],
+      a[0] * b[1] - a[1] * b[0]
+    ];
+  }
+  function vecDot(a, b) {
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  }
+  function vecNorm(a) {
+    const l = Math.hypot(a[0], a[1], a[2]) || 1;
+    return [a[0] / l, a[1] / l, a[2] / l];
+  }
+
+  function clamp(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+  }
+
+  function shadeRGB(rgb, light, alpha) {
+    const r = clamp(Math.round(rgb[0] * light), 0, 255);
+    const g = clamp(Math.round(rgb[1] * light), 0, 255);
+    const b = clamp(Math.round(rgb[2] * light), 0, 255);
+    if (alpha !== undefined && alpha < 1) {
+      return `rgba(${r},${g},${b},${alpha})`;
+    }
+    return `rgb(${r},${g},${b})`;
+  }
+
+  // Geometry Builders (return array of faces: { verts, rgb, ao, strokeAlpha, tag })
+  function pushBox(faces, x0, x1, y0, y1, z0, z1, rgb, opts = {}) {
+    const ao = opts.ao !== undefined ? opts.ao : 1.0;
+    const stroke = opts.stroke !== undefined ? opts.stroke : 0.14;
+    const edgeRgb = opts.edgeRgb || rgb;
+    // Outward CCW winding when looking from outside
+    faces.push({ verts: [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], rgb, ao, stroke }); // Front +Z
+    faces.push({ verts: [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], rgb, ao, stroke }); // Back -Z
+    faces.push({ verts: [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], rgb, ao, stroke }); // Left -X
+    faces.push({ verts: [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], rgb, ao, stroke }); // Right +X
+    faces.push({ verts: [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], rgb: edgeRgb, ao: Math.min(1.06, ao + 0.04), stroke }); // Top +Y
+    faces.push({ verts: [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], rgb, ao: ao * 0.72, stroke }); // Bottom -Y
+  }
+
+  // Extrude a 2D polygon in the YZ plane (array of [z, y]) along X from x0 to x1
+  function pushExtrudeX(faces, profileZY, x0, x1, rgb, opts = {}) {
+    const ao = opts.ao !== undefined ? opts.ao : 1.0;
+    const stroke = opts.stroke !== undefined ? opts.stroke : 0.14;
+    const n = profileZY.length;
+
+    // Ensure CCW in ZY (+X outward)
+    let area = 0;
+    for (let i = 0; i < n; i++) {
+      const a = profileZY[i];
+      const b = profileZY[(i + 1) % n];
+      area += a[0] * b[1] - b[0] * a[1];
+    }
+    const pts = area < 0 ? [...profileZY].reverse() : profileZY;
+
+    // Side caps (right x1 normal +X, left x0 normal -X)
+    faces.push({
+      verts: pts.map(([z, y]) => [x1, y, z]).reverse(),
+      rgb,
+      ao,
+      stroke
+    });
+    faces.push({
+      verts: pts.map(([z, y]) => [x0, y, z]),
+      rgb,
+      ao,
+      stroke
+    });
+
+    // Perimeter quads
+    for (let i = 0; i < n; i++) {
+      const [za, ya] = pts[i];
+      const [zb, yb] = pts[(i + 1) % n];
+      faces.push({
+        verts: [
+          [x0, ya, za],
+          [x1, ya, za],
+          [x1, yb, zb],
+          [x0, yb, zb]
+        ],
+        rgb,
+        ao,
+        stroke: stroke * 0.65
+      });
+    }
+  }
+
+  // Cylinder along X axis (for wooden dowel handle)
+  function pushCylinderX(faces, x0, x1, cy, cz, r, segs, rgb) {
+    const ring0 = [];
+    const ring1 = [];
+    for (let i = 0; i < segs; i++) {
+      const ang = (i / segs) * Math.PI * 2;
+      const y = cy + Math.sin(ang) * r;
+      const z = cz + Math.cos(ang) * r;
+      ring0.push([x0, y, z]);
+      ring1.push([x1, y, z]);
+    }
+    for (let i = 0; i < segs; i++) {
+      const ni = (i + 1) % segs;
+      faces.push({
+        verts: [ring0[i], ring1[i], ring1[ni], ring0[ni]],
+        rgb,
+        ao: 1.0,
+        stroke: 0.04
+      });
+    }
+    faces.push({ verts: ring0, rgb, ao: 0.9, stroke: 0.1 });
+    faces.push({ verts: [...ring1].reverse(), rgb, ao: 0.9, stroke: 0.1 });
+  }
+
+  // Raised 3D leaf cutout mounted on +Z face of pen cup
+  function pushLeaf(faces, cx, cy, zBase, scaleX, scaleY, angleDeg, rgb) {
+    const thick = 0.24;
+    const rad = angleDeg * DEG;
+    const ca = Math.cos(rad);
+    const sa = Math.sin(rad);
+    const localPts = [
+      [-1.05, 0.0],
+      [-0.75, 0.42],
+      [-0.25, 0.56],
+      [0.32, 0.50],
+      [0.82, 0.28],
+      [1.08, 0.02],
+      [0.82, -0.26],
+      [0.30, -0.48],
+      [-0.28, -0.54],
+      [-0.76, -0.38]
+    ];
+    const worldXY = localPts.map(([lx, ly]) => {
+      const sx = lx * scaleX;
+      const sy = ly * scaleY;
+      return [cx + sx * ca - sy * sa, cy + sx * sa + sy * ca];
+    });
+    const front = worldXY.map(([x, y]) => [x, y, zBase + thick]).reverse();
+    const back = worldXY.map(([x, y]) => [x, y, zBase]).reverse();
+    faces.push({ verts: front, rgb, ao: 1.04, stroke: 0.16 });
+    for (let i = 0; i < worldXY.length; i++) {
+      const ni = (i + 1) % worldXY.length;
+      faces.push({
+        verts: [back[i], back[ni], front[ni], front[i]],
+        rgb: [228, 224, 218],
+        ao: 0.85,
+        stroke: 0.06
+      });
+    }
+  }
+
+  // Build exact cm model for each of the 5 PDF products (centered on X,Z; bottom at Y=0)
+  function buildProductModel(productId, rgb) {
+    const faces = [];
+    const innerRgb = [
+      Math.round(rgb[0] * 0.9),
+      Math.round(rgb[1] * 0.9),
+      Math.round(rgb[2] * 0.9)
+    ];
+    const woodDowelRgb = [199, 146, 86];
+    const whiteRgb = [252, 251, 249];
+
+    if (productId === "stepped-desk-organizer") {
+      // 18 x 18 x 9.5 cm — 3 tall back slots + wide stepped front tray
+      const W = 18, D = 18, H = 9.5, Hf = 4.6, t = 0.6;
+      const zMid = 0;
+      // Floor
+      pushBox(faces, -W / 2, W / 2, 0, t, -D / 2, D / 2, innerRgb, { ao: 0.86 });
+      // Back wall
+      pushBox(faces, -W / 2, W / 2, t, H, -D / 2, -D / 2 + t, rgb);
+      // Center divider wall (separates tall back row from low front tray)
+      pushBox(faces, -W / 2 + t, W / 2 - t, t, H, zMid - t / 2, zMid + t / 2, rgb);
+      // Front wall (low)
+      pushBox(faces, -W / 2, W / 2, t, Hf, D / 2 - t, D / 2, rgb);
+      // Stepped side walls (left & right)
+      const sideProfile = [
+        [-D / 2, 0],
+        [D / 2, 0],
+        [D / 2, Hf],
+        [zMid + t / 2, Hf],
+        [zMid + t / 2, H],
+        [-D / 2, H]
+      ];
+      pushExtrudeX(faces, sideProfile, -W / 2, -W / 2 + t, rgb);
+      pushExtrudeX(faces, sideProfile, W / 2 - t, W / 2, rgb);
+      // 2 inner vertical dividers in rear section -> 3 equal slots
+      const innerW = W - 2 * t;
+      const x1 = -W / 2 + t + innerW / 3;
+      const x2 = -W / 2 + t + (2 * innerW) / 3;
+      pushBox(faces, x1 - t / 2, x1 + t / 2, t, H - 0.05, -D / 2 + t, zMid - t / 2, innerRgb, { ao: 0.94 });
+      pushBox(faces, x2 - t / 2, x2 + t / 2, t, H - 0.05, -D / 2 + t, zMid - t / 2, innerRgb, { ao: 0.94 });
+
+      return {
+        faces,
+        dims: { w: W, d: D, h: H },
+        frontPlate: { x: 0, y: Hf * 0.5, z: D / 2 + 0.16, maxW: 12, fontSize: 3.1 }
+      };
+    }
+
+    if (productId === "three-slot-stationery-organizer") {
+      // 19 x 8 x 8.5 cm — 3 equal rectangular slots
+      const W = 19, D = 8, H = 8.5, t = 0.6;
+      pushBox(faces, -W / 2, W / 2, 0, t, -D / 2, D / 2, innerRgb, { ao: 0.85 });
+      pushBox(faces, -W / 2, W / 2, t, H, -D / 2, -D / 2 + t, rgb); // Back
+      pushBox(faces, -W / 2, W / 2, t, H, D / 2 - t, D / 2, rgb); // Front
+      pushBox(faces, -W / 2, -W / 2 + t, t, H, -D / 2 + t, D / 2 - t, rgb); // Left
+      pushBox(faces, W / 2 - t, W / 2, t, H, -D / 2 + t, D / 2 - t, rgb); // Right
+      const innerW = W - 2 * t;
+      const x1 = -W / 2 + t + innerW / 3;
+      const x2 = -W / 2 + t + (2 * innerW) / 3;
+      pushBox(faces, x1 - t / 2, x1 + t / 2, t, H - 0.05, -D / 2 + t, D / 2 - t, innerRgb, { ao: 0.93 });
+      pushBox(faces, x2 - t / 2, x2 + t / 2, t, H - 0.05, -D / 2 + t, D / 2 - t, innerRgb, { ao: 0.93 });
+
+      return {
+        faces,
+        dims: { w: W, d: D, h: H },
+        frontPlate: { x: 0, y: H * 0.5, z: D / 2 + 0.16, maxW: 12, fontSize: 3.1 }
+      };
+    }
+
+    if (productId === "wooden-handle-storage-caddy") {
+      // 17 x 10 x 15 cm — open carry box + tapered gables + natural wood dowel handle
+      const W = 17, D = 10, H = 15, Hbox = 7.8, t = 0.6;
+      pushBox(faces, -W / 2, W / 2, 0, t, -D / 2, D / 2, innerRgb, { ao: 0.85 });
+      pushBox(faces, -W / 2 + t, W / 2 - t, t, Hbox, -D / 2, -D / 2 + t, rgb); // Back
+      pushBox(faces, -W / 2 + t, W / 2 - t, t, Hbox, D / 2 - t, D / 2, rgb); // Front
+
+      // Smooth tapered side gable profile (exact caddy ears)
+      const gable = [
+        [-D / 2, 0],
+        [D / 2, 0],
+        [D / 2, Hbox + 1.0],
+        [D / 2 - 0.9, Hbox + 2.8],
+        [D / 2 - 2.3, H - 1.5],
+        [1.4, H - 0.3],
+        [0, H],
+        [-1.4, H - 0.3],
+        [-D / 2 + 2.3, H - 1.5],
+        [-D / 2 + 0.9, Hbox + 2.8],
+        [-D / 2, Hbox + 1.0]
+      ];
+      pushExtrudeX(faces, gable, -W / 2, -W / 2 + t, rgb);
+      pushExtrudeX(faces, gable, W / 2 - t, W / 2, rgb);
+
+      // Solid natural wood dowel handle spanning across gables
+      pushCylinderX(faces, -W / 2 + t * 0.6, W / 2 - t * 0.6, H - 1.7, 0, 0.72, 16, woodDowelRgb);
+
+      return {
+        faces,
+        dims: { w: W, d: D, h: H },
+        frontPlate: { x: 0, y: Hbox * 0.52, z: D / 2 + 0.16, maxW: 11.5, fontSize: 2.9 }
+      };
+    }
+
+    if (productId === "curved-book-rack") {
+      // 25 x 12.5 x 18 cm — curved concave side walls + deep book bay + lower front slot
+      const W = 25, D = 12.5, H = 18, Hf = 7.4, t = 0.6;
+      const slotTop = 2.6;
+      // Bottom floor
+      pushBox(faces, -W / 2 + t, W / 2 - t, 0, t, -D / 2, D / 2, innerRgb, { ao: 0.78 });
+      // Raised inner shelf forming the lower front slot!
+      pushBox(faces, -W / 2 + t, W / 2 - t, slotTop, slotTop + t, -D / 2 + t, D / 2, innerRgb, { ao: 0.9 });
+      // Tall back panel
+      pushBox(faces, -W / 2 + t, W / 2 - t, t, H, -D / 2, -D / 2 + t, rgb);
+      // Front lip above the lower slot
+      pushBox(faces, -W / 2 + t, W / 2 - t, slotTop + t, Hf, D / 2 - t, D / 2, rgb);
+
+      // Smooth concave curved side wall profile
+      const side = [
+        [-D / 2, 0],
+        [D / 2, 0],
+        [D / 2, Hf]
+      ];
+      const steps = 12;
+      for (let i = 1; i <= steps; i++) {
+        const u = i / steps; // 0 front -> 1 back
+        const z = D / 2 - u * (D - t);
+        // Quadratic concave sweep matching the PDF photo
+        const y = Hf + (H - Hf) * Math.pow(u, 1.85);
+        side.push([z, y]);
+      }
+      side.push([-D / 2, H]);
+      pushExtrudeX(faces, side, -W / 2, -W / 2 + t, rgb);
+      pushExtrudeX(faces, side, W / 2 - t, W / 2, rgb);
+
+      return {
+        faces,
+        dims: { w: W, d: D, h: H },
+        frontPlate: null
+      };
+    }
+
+    // Default: single-pen-stand (8.5 x 8.5 x 11 cm with 2 raised white 3D leaves)
+    const W = 8.5, D = 8.5, H = 11, t = 0.6;
+    pushBox(faces, -W / 2, W / 2, 0, t, -D / 2, D / 2, innerRgb, { ao: 0.85 });
+    pushBox(faces, -W / 2, W / 2, t, H, -D / 2, -D / 2 + t, rgb);
+    pushBox(faces, -W / 2, W / 2, t, H, D / 2 - t, D / 2, rgb);
+    pushBox(faces, -W / 2, -W / 2 + t, t, H, -D / 2 + t, D / 2 - t, rgb);
+    pushBox(faces, W / 2 - t, W / 2, t, H, -D / 2 + t, D / 2 - t, rgb);
+
+    // Raised 3D white leaf cutouts matching the PDF photo
+    pushLeaf(faces, 0.7, 6.7, D / 2, 1.95, 1.55, -14, whiteRgb);
+    pushLeaf(faces, -0.8, 3.6, D / 2, 1.9, 1.5, 16, whiteRgb);
+
+    return {
+      faces,
+      dims: { w: W, d: D, h: H },
+      frontPlate: null
+    };
+  }
+
+  // Transform a 3D point by camera yaw (Y axis) & pitch (X axis), centered vertically at targetY
+  function createProjector(yawDeg, pitchDeg, targetY, scale, cx, cy, perspectiveDist) {
+    const yaw = yawDeg * DEG;
+    const pitch = pitchDeg * DEG;
+    const cyaw = Math.cos(yaw);
+    const syaw = Math.sin(yaw);
+    const cp = Math.cos(pitch);
+    const sp = Math.sin(pitch);
+
+    function toCam(p) {
+      const x = p[0];
+      const y = p[1] - targetY;
+      const z = p[2];
+      // Rotate around Y
+      const rx = x * cyaw + z * syaw;
+      const rz = -x * syaw + z * cyaw;
+      // Rotate around X
+      const ry = y * cp - rz * sp;
+      const rzz = y * sp + rz * cp;
+      return [rx, ry, rzz];
+    }
+
+    function project(p) {
+      const [rx, ry, rz] = toCam(p);
+      const persp = perspectiveDist > 0 ? perspectiveDist / (perspectiveDist - rz) : 1;
+      return {
+        x: cx + rx * scale * persp,
+        y: cy - ry * scale * persp,
+        z: rz,
+        persp
+      };
+    }
+
+    return { toCam, project };
+  }
+
+  function renderFacesToCtx(ctx, faces, proj, options = {}) {
+    const light1 = vecNorm([0.52, 0.78, 0.58]); // warm main studio key light
+    const light2 = vecNorm([-0.6, 0.25, -0.45]); // soft bounce light
+    const drawList = [];
+
+    for (let i = 0; i < faces.length; i++) {
+      const f = faces[i];
+      const camVerts = f.verts.map(proj.toCam);
+      // Compute face normal in camera space for backface culling & smooth shading
+      const e1 = vecSub(camVerts[1], camVerts[0]);
+      const e2 = vecSub(camVerts[2], camVerts[0]);
+      const nCam = vecNorm(vecCross(e1, e2));
+
+      // Backface cull (facing away from viewer in cam space: z <= 0)
+      if (nCam[2] <= -0.02) continue;
+
+      // World-space normal for consistent directional studio light
+      const we1 = vecSub(f.verts[1], f.verts[0]);
+      const we2 = vecSub(f.verts[2], f.verts[0]);
+      const nW = vecNorm(vecCross(we1, we2));
+
+      const d1 = Math.max(0, vecDot(nW, light1));
+      const d2 = Math.max(0, vecDot(nW, light2));
+      // Subtle top-bright ambient gradient
+      const hemi = 0.5 + 0.5 * nW[1];
+      const light = (0.48 + d1 * 0.44 + d2 * 0.14 + hemi * 0.12) * (f.ao || 1.0);
+
+      // Average depth + slight bias toward closer corners for crisp painter order
+      let avgZ = 0;
+      let maxZ = -Infinity;
+      for (let j = 0; j < camVerts.length; j++) {
+        avgZ += camVerts[j][2];
+        if (camVerts[j][2] > maxZ) maxZ = camVerts[j][2];
+      }
+      avgZ /= camVerts.length;
+
+      const projVerts = f.verts.map(proj.project);
+      drawList.push({
+        projVerts,
+        depth: avgZ * 0.88 + maxZ * 0.12,
+        fill: shadeRGB(f.rgb, light),
+        stroke: shadeRGB(f.rgb, Math.max(0.45, light * 0.68), f.stroke || 0.12),
+        strokeWidth: options.strokeWidth || 0.8
+      });
+    }
+
+    drawList.sort((a, b) => a.depth - b.depth);
+
+    for (let i = 0; i < drawList.length; i++) {
+      const item = drawList[i];
+      ctx.beginPath();
+      ctx.moveTo(item.projVerts[0].x, item.projVerts[0].y);
+      for (let j = 1; j < item.projVerts.length; j++) {
+        ctx.lineTo(item.projVerts[j].x, item.projVerts[j].y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = item.fill;
+      ctx.fill();
+      ctx.lineWidth = item.strokeWidth;
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = item.stroke;
+      ctx.stroke();
+    }
+  }
+
+  // Draw raised 3D white script name accurately projected onto the front face
+  function drawProjectedName(ctx, proj, plate, text) {
+    if (!plate || !text || !text.trim()) return;
+    const clean = text.trim();
+    const nFront = proj.toCam([0, 0, 1]);
+    const origin = proj.toCam([0, 0, 0]);
+    const facingZ = nFront[2] - origin[2];
+    if (facingZ <= 0.12) return; // hidden when looking from the back
+
+    const halfW = 3.2;
+    const halfH = 1.6;
+    const pC = proj.project([plate.x, plate.y, plate.z]);
+    const pX = proj.project([plate.x + halfW, plate.y, plate.z]);
+    const pY = proj.project([plate.x, plate.y - halfH, plate.z]);
+
+    const ax = (pX.x - pC.x) / halfW;
+    const ay = (pX.y - pC.y) / halfW;
+    const bx = (pY.x - pC.x) / halfH;
+    const by = (pY.y - pC.y) / halfH;
+
+    // Approximate scale factor from camera projection
+    const fontPx = clean.length > 6 ? plate.fontSize * 0.86 : plate.fontSize;
+
+    ctx.save();
+    ctx.transform(ax, ay, bx, by, pC.x, pC.y);
+    ctx.font = `400 ${fontPx}px "Pacifico", "Brush Script MT", cursive`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.globalAlpha = clamp((facingZ - 0.1) * 1.4, 0, 1);
+
+    // Subtle 3D white extrusion shadow
+    ctx.fillStyle = "rgba(35, 31, 29, 0.24)";
+    ctx.fillText(clean, 0.18, 0.26);
+    ctx.fillStyle = "rgba(215, 210, 205, 0.95)";
+    ctx.fillText(clean, 0.08, 0.12);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillText(clean, 0, 0);
+    ctx.restore();
+  }
+
+  // Draw 3D floor shadow
+  function drawFloorShadow(ctx, proj, dims, scale) {
+    const hw = dims.w * 0.56;
+    const hd = dims.d * 0.56;
+    const corners = [
+      proj.project([-hw, -0.05, -hd]),
+      proj.project([hw, -0.05, -hd]),
+      proj.project([hw, -0.05, hd]),
+      proj.project([-hw, -0.05, hd])
+    ];
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(corners[0].x, corners[0].y);
+    corners.slice(1).forEach((p) => ctx.lineTo(p.x, p.y));
+    ctx.closePath();
+    ctx.fillStyle = "rgba(35, 31, 29, 0.09)";
+    ctx.filter = `blur(${Math.max(3, scale * 0.5)}px)`;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Draw crisp 3D dimension callout lines around product (cm + in)
+  function drawDimensionOverlay(ctx, proj, dims) {
+    const pad = 1.6;
+    const hw = dims.w / 2;
+    const hd = dims.d / 2;
+    const h = dims.h;
+
+    function dimLine(p1, p2, label, color) {
+      const a = proj.project(p1);
+      const b = proj.project(p2);
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      if (len < 22) return; // skip edge-on collapsed axis
+
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // End ticks
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(a.x, a.y, 3, 0, Math.PI * 2);
+      ctx.arc(b.x, b.y, 3, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Label pill
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+      ctx.font = '700 11px "Plus Jakarta Sans", system-ui, sans-serif';
+      const tw = ctx.measureText(label).width;
+      const pw = tw + 12;
+      const ph = 20;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(mx - pw / 2, my - ph / 2, pw, ph, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#231F1D";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, mx, my + 0.5);
+      ctx.restore();
+    }
+
+    const wIn = (dims.w / 2.54).toFixed(1).replace(/\.0$/, "");
+    const dIn = (dims.d / 2.54).toFixed(1).replace(/\.0$/, "");
+    const hIn = (dims.h / 2.54).toFixed(1).replace(/\.0$/, "");
+
+    // Width (front bottom)
+    dimLine([-hw, 0, hd + pad], [hw, 0, hd + pad], `W ${dims.w} cm (${wIn}")`, "#2A6F5E");
+    // Depth (right bottom)
+    dimLine([hw + pad, 0, -hd], [hw + pad, 0, hd], `D ${dims.d} cm (${dIn}")`, "#E06D53");
+    // Height (left vertical)
+    dimLine([-hw - pad, 0, hd], [-hw - pad, h, hd], `H ${dims.h} cm (${hIn}")`, "#3B6FB6");
+  }
+
+  function renderProduct3D(canvas, config) {
+    if (!canvas) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = canvas.getBoundingClientRect();
+    const cssW = Math.max(120, rect.width || canvas.width);
+    const cssH = Math.max(100, rect.height || canvas.height);
+
+    if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+      canvas.width = Math.round(cssW * dpr);
+      canvas.height = Math.round(cssH * dpr);
+    }
+
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    // Subtle radial studio backdrop
+    if (!config.transparent) {
+      const grad = ctx.createRadialGradient(cssW * 0.5, cssH * 0.42, 10, cssW * 0.5, cssH * 0.5, Math.max(cssW, cssH) * 0.68);
+      grad.addColorStop(0, "#FFFFFF");
+      grad.addColorStop(1, config.bgEdge || "#F4ECE1");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, cssW, cssH);
+    }
+
+    const model = buildProductModel(config.productId, config.rgb);
+    const maxSpan = Math.max(model.dims.w, model.dims.d, model.dims.h) * (config.showDims ? 1.32 : 1.08);
+    const baseScale = (Math.min(cssW, cssH) * (config.fillFactor || 0.68)) / maxSpan;
+    const scale = baseScale * (config.zoom || 1.0);
+    const targetY = model.dims.h * 0.48;
+    const proj = createProjector(
+      config.yaw,
+      config.pitch,
+      targetY,
+      scale,
+      cssW / 2,
+      cssH * (config.centerYRatio || 0.52),
+      config.orthographic ? 0 : 95
+    );
+
+    if (config.showShadow !== false) {
+      drawFloorShadow(ctx, proj, model.dims, scale);
+    }
+    renderFacesToCtx(ctx, model.faces, proj, { strokeWidth: config.strokeWidth || 0.8 });
+
+    if (config.showName && model.frontPlate && config.nameText) {
+      drawProjectedName(ctx, proj, model.frontPlate, config.nameText);
+    }
+
+    if (config.showDims) {
+      drawDimensionOverlay(ctx, proj, model.dims);
+    }
+  }
+
+  // Render all 5 products side by side at ONE TRUE shared cm scale
+  function renderScaleLineup(canvas, products, rgb, selectedId) {
+    if (!canvas) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = canvas.getBoundingClientRect();
+    const cssW = Math.max(320, rect.width || 960);
+    const cssH = Math.max(220, rect.height || 260);
+    if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+      canvas.width = Math.round(cssW * dpr);
+      canvas.height = Math.round(cssH * dpr);
+    }
+
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    // Light blueprint floor baseline
+    const floorY = cssH - 58;
+    const slotW = cssW / products.length;
+    const pxPerCm = Math.min(slotW / 28, (floorY - 34) / 21);
+
+    // Subtle horizontal height gridlines (every 5 cm)
+    ctx.save();
+    ctx.strokeStyle = "rgba(35, 31, 29, 0.08)";
+    ctx.lineWidth = 1;
+    ctx.font = '600 10px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillStyle = "#8A8078";
+    for (let cm = 5; cm <= 20; cm += 5) {
+      const y = floorY - cm * pxPerCm;
+      if (y < 14) break;
+      ctx.beginPath();
+      ctx.setLineDash([3, 4]);
+      ctx.moveTo(40, y);
+      ctx.lineTo(cssW - 14, y);
+      ctx.stroke();
+      ctx.fillText(`${cm} cm`, 6, y + 3);
+    }
+    ctx.setLineDash([]);
+    ctx.strokeStyle = "rgba(35, 31, 29, 0.2)";
+    ctx.beginPath();
+    ctx.moveTo(14, floorY);
+    ctx.lineTo(cssW - 14, floorY);
+    ctx.stroke();
+    ctx.restore();
+
+    // Render each product centered in its slot, grounded at floorY
+    products.forEach((p, idx) => {
+      const cx = slotW * idx + slotW / 2;
+      const model = buildProductModel(p.id, rgb);
+      const isSelected = p.id === selectedId;
+      const proj = createProjector(-28, 16, 0, pxPerCm * 0.96, cx, floorY - 4, 0);
+
+      if (isSelected) {
+        ctx.save();
+        ctx.fillStyle = "rgba(42, 111, 94, 0.09)";
+        ctx.beginPath();
+        ctx.roundRect(cx - slotW * 0.44, 14, slotW * 0.88, cssH - 22, 14);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      drawFloorShadow(ctx, proj, model.dims, pxPerCm);
+      renderFacesToCtx(ctx, model.faces, proj, { strokeWidth: isSelected ? 1.0 : 0.7 });
+
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.font = `${isSelected ? 700 : 600} 12px "Fredoka", system-ui, sans-serif`;
+      ctx.fillStyle = isSelected ? "#2A6F5E" : "#231F1D";
+      ctx.fillText(p.shortTitle, cx, floorY + 22);
+      ctx.font = '600 10.5px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillStyle = "#635A54";
+      ctx.fillText(`${p.dims.w}×${p.dims.d}×${p.dims.h} cm`, cx, floorY + 38);
+      ctx.restore();
+    });
+  }
+
+  global.Studio3D = {
+    renderProduct3D,
+    renderScaleLineup
+  };
+})(window);
