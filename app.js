@@ -121,7 +121,11 @@
     const container = $("productTabs");
     container.innerHTML = PRODUCTS.map((p) => {
       const active = p.id === state.productId ? " active" : "";
-      const isCutout = p.id === "curved-book-rack" || p.id === "single-pen-stand";
+      const isCutout =
+        p.id === "curved-book-rack" ||
+        p.id === "single-pen-stand" ||
+        p.id === "two-slot-stationery-organizer" ||
+        p.id === "cutout-handle-storage-tote";
       return `
         <button type="button" class="product-tab${active}" data-product-id="${escapeHtml(p.id)}" role="tab" aria-selected="${p.id === state.productId}">
           <span class="tab-thumb${isCutout ? " is-cutout" : ""}">
@@ -137,13 +141,23 @@
     container.querySelectorAll(".product-tab").forEach((btn) => {
       btn.addEventListener("click", () => selectProduct(btn.getAttribute("data-product-id")));
     });
+
+    // Keep mobile product dropdown in sync
+    const mobileSelect = $("mobileProductSelect");
+    if (mobileSelect) {
+      mobileSelect.innerHTML = PRODUCTS.map(
+        (p) =>
+          `<option value="${escapeHtml(p.id)}"${p.id === state.productId ? " selected" : ""}>${escapeHtml(p.code)}. ${escapeHtml(p.shortTitle)} (${escapeHtml(p.dims.w)}×${escapeHtml(p.dims.d)}×${escapeHtml(p.dims.h)} cm)</option>`
+      ).join("");
+      mobileSelect.value = state.productId;
+    }
   }
 
   function renderInspector() {
     const p = getActiveProduct();
     const color = getActiveColor();
 
-    $("specCode").textContent = `PRODUCT ${p.code} OF 05`;
+    $("specCode").textContent = `PRODUCT ${p.code} OF ${String(PRODUCTS.length).padStart(2, "0")}`;
     $("specTitle").textContent = p.title;
     $("specSubtitle").textContent = p.subtitle;
     $("specSummary").textContent = p.summary;
@@ -167,12 +181,38 @@
     if (p.supportsName) {
       nameBlock.hidden = false;
       $("specNameInput").value = state.customName;
-      $("specNameCount").textContent = `${state.customName.length} / ${STORE_CONFIG.maxNameLength}`;
+      $("specNameCount").textContent = state.customName.length
+        ? `${state.customName.length} chars • Auto-fit`
+        : "Auto-fit";
     } else {
       nameBlock.hidden = true;
     }
 
-    // Swatches with active checkmark for instant clarity
+    // Swatches with active checkmark (synced across both stage bar & inspector!)
+    function applyColor(key) {
+      state.colorKey = key;
+      renderInspector();
+      drawMain3D();
+      drawAllSideViews();
+      drawScaleLineup();
+    }
+
+    const stageColorName = $("stageColorName");
+    if (stageColorName) stageColorName.textContent = color.label;
+
+    const stageSwatches = $("stageSwatches");
+    if (stageSwatches) {
+      stageSwatches.innerHTML = COLOR_KEYS.map((key) => {
+        const info = COLOR_MAP[key];
+        const active = key === state.colorKey ? " active" : "";
+        const mark = key === state.colorKey ? "&#10003;" : "";
+        return `<button type="button" class="stage-swatch-btn${active}" style="background:${info.hex}" data-color-key="${escapeHtml(key)}" title="${escapeHtml(info.label)}" aria-label="${escapeHtml(info.label)}" aria-checked="${key === state.colorKey}">${mark}</button>`;
+      }).join("");
+      stageSwatches.querySelectorAll(".stage-swatch-btn").forEach((btn) => {
+        btn.addEventListener("click", () => applyColor(btn.getAttribute("data-color-key")));
+      });
+    }
+
     const swatchContainer = $("inspectorSwatches");
     swatchContainer.innerHTML = COLOR_KEYS.map((key) => {
       const info = COLOR_MAP[key];
@@ -182,13 +222,7 @@
     }).join("");
 
     swatchContainer.querySelectorAll(".swatch-item").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.colorKey = btn.getAttribute("data-color-key");
-        renderInspector();
-        drawMain3D();
-        drawAllSideViews();
-        drawScaleLineup();
-      });
+      btn.addEventListener("click", () => applyColor(btn.getAttribute("data-color-key")));
     });
 
     // Update studio photo & dimension sheet panes
@@ -447,11 +481,113 @@
     });
   }
 
+  // Enquiry Modal Helpers
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = $("toast");
+    if (!el) return;
+    el.textContent = msg;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.hidden = true;
+    }, 2800);
+  }
+
+  function buildEnquiryMessage() {
+    const p = getActiveProduct();
+    const color = getActiveColor();
+    const customer = $("enqCustomerName").value.trim();
+    const qty = Math.max(1, Number($("enqQty").value) || 1);
+    const contact = $("enqPhone").value.trim();
+    const nameLine = p.supportsName && state.customName.trim()
+      ? `\n- Name on Front: ${state.customName.trim()}`
+      : "";
+    const customerLine = customer ? `\n- Customer: ${customer}` : "";
+    const contactLine = contact ? `\n- City / Contact: ${contact}` : "";
+
+    const msg =
+      `Hi Gypsy Toy Studio,\n\nI would like to enquire about this product:\n` +
+      `- Product: ${p.title}\n` +
+      `- Size: ${p.dimensionsCm} (${p.dimensionsIn})\n` +
+      `- Color: ${color.label}${nameLine}\n` +
+      `- Quantity: ${qty}${customerLine}${contactLine}\n\n` +
+      `Please share pricing and availability. Thank you!`;
+
+    $("enqMessage").value = msg;
+
+    const emailTo = STORE_CONFIG.email || "hello@gypsytoystudio.com";
+    $("emailEnquiryBtn").href = `mailto:${emailTo}?subject=${encodeURIComponent(`Enquiry: ${p.title} (${color.label})`)}&body=${encodeURIComponent(msg)}`;
+
+    const waBtn = $("whatsappEnquiryBtn");
+    const waDigits = String(STORE_CONFIG.whatsappNumber || "").replace(/\D/g, "");
+    if (waDigits) {
+      waBtn.hidden = false;
+      waBtn.href = `https://wa.me/${waDigits}?text=${encodeURIComponent(msg)}`;
+    } else {
+      waBtn.hidden = true;
+    }
+
+    return msg;
+  }
+
+  function openEnquiryModal() {
+    const p = getActiveProduct();
+    const color = getActiveColor();
+    $("enquiryThumb").src = p.image;
+    $("enquiryThumb").alt = p.title;
+    $("enquiryProductName").textContent = p.title;
+    $("enquiryMeta").textContent = `${color.label} • ${p.dimensionsCm}`;
+    $("instaEnquiryBtn").href = STORE_CONFIG.instagramUrl;
+    buildEnquiryMessage();
+
+    const modal = $("enquiryModal");
+    modal.hidden = false;
+    modal.setAttribute("aria-hidden", "false");
+    document.body.style.overflow = "hidden";
+  }
+
+  function closeEnquiryModal() {
+    const modal = $("enquiryModal");
+    modal.hidden = true;
+    modal.setAttribute("aria-hidden", "true");
+    document.body.style.overflow = "";
+  }
+
+  function copyEnquiryText(msg, toastText) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(msg).then(() => showToast(toastText)).catch(() => showToast("Select the message box and copy manually."));
+    } else {
+      showToast("Select the message box and copy manually.");
+    }
+  }
+
   function init() {
     renderProductTabs();
     renderCameraPresets();
     renderInspector();
     initOrbitControls();
+
+    // Enquiry modal wiring
+    $("headerEnquireBtn").addEventListener("click", openEnquiryModal);
+    $("openEnquiryBtn").addEventListener("click", openEnquiryModal);
+    $("dockEnquireBtn").addEventListener("click", openEnquiryModal);
+    $("closeEnquiryBtn").addEventListener("click", closeEnquiryModal);
+    $("enquiryModal").addEventListener("click", (e) => {
+      if (e.target === $("enquiryModal")) closeEnquiryModal();
+    });
+    $("enqCustomerName").addEventListener("input", buildEnquiryMessage);
+    $("enqQty").addEventListener("input", buildEnquiryMessage);
+    $("enqPhone").addEventListener("input", buildEnquiryMessage);
+    $("copyEnquiryBtn").addEventListener("click", () => {
+      copyEnquiryText($("enqMessage").value, "Enquiry message copied!");
+    });
+    $("instaEnquiryBtn").addEventListener("click", () => {
+      copyEnquiryText($("enqMessage").value, "Message copied — paste it in Instagram DM!");
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeEnquiryModal();
+    });
 
     drawMain3D();
     drawAllSideViews();
@@ -476,9 +612,13 @@
       });
     });
 
-    // Prev / Next product buttons
+    // Prev / Next product buttons + mobile dropdown
     $("prevProductBtn").addEventListener("click", () => stepProduct(-1));
     $("nextProductBtn").addEventListener("click", () => stepProduct(1));
+    const mobileSelect = $("mobileProductSelect");
+    if (mobileSelect) {
+      mobileSelect.addEventListener("change", (e) => selectProduct(e.target.value));
+    }
 
     // One-tap 45-degree rotate buttons
     $("rotateLeftBtn").addEventListener("click", () => {
@@ -526,12 +666,11 @@
       jumpToPreset("iso");
     });
 
-    // Name preview input
+    // Name preview input (no character limit — auto-fits up to front box width)
     $("specNameInput").addEventListener("input", (e) => {
-      const val = e.target.value.slice(0, STORE_CONFIG.maxNameLength);
-      if (e.target.value !== val) e.target.value = val;
+      const val = e.target.value;
       state.customName = val;
-      $("specNameCount").textContent = `${val.length} / ${STORE_CONFIG.maxNameLength}`;
+      $("specNameCount").textContent = val.length ? `${val.length} chars • Auto-fit` : "Auto-fit";
       drawMain3D();
       drawAllSideViews();
     });

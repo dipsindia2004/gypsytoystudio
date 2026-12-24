@@ -9,7 +9,9 @@ const STORE_CONFIG = {
   zwendeUrl: "https://www.zwende.com/collections/gypsy-toy-studio",
   instagramHandle: "@gypsytoystudio",
   instagramUrl: "https://www.instagram.com/gypsytoystudio/",
-  maxNameLength: 9,
+  // Replace with your real contact details to activate direct Email / WhatsApp buttons:
+  email: "hello@gypsytoystudio.com",
+  whatsappNumber: "", // e.g. "919876543210" (digits only with country code)
   material: "Handcrafted Painted MDF Wood",
   care: "Wipe gently with a dry or slightly damp soft cloth"
 };
@@ -168,6 +170,87 @@ const PRODUCTS = [
       { item: "Tiny footprint", detail: "Fits neatly in an 8.5 × 8.5 cm corner" }
     ],
     idealFor: "Minimal desks, art stations, office tables & thoughtful favors",
+    referenceUrl: "https://www.instagram.com/gypsytoystudio/",
+    referenceLabel: "Ask on Instagram"
+  },
+  {
+    id: "two-slot-stationery-organizer",
+    code: "06",
+    title: "2-Slot Wooden Stationery Organizer",
+    shortTitle: "2-Slot Organizer",
+    subtitle: "Compact Box • 2 Equal Deep Compartments",
+    defaultColor: "Pink",
+    dims: { w: 15.2, d: 9, h: 10.2, wall: 0.6 },
+    dimensionsCm: "15.2 × 9 × 10.2 cm",
+    dimensionsIn: "6 × 3.5 × 4 in",
+    compartments: "2 equal deep compartments (~6.7 × 7.8 cm each)",
+    weight: "~420 g",
+    image: "Images/two-slot-organizer.png",
+    dimsImage: "Images/two-slot-organizer-dims.png",
+    supportsName: true,
+    defaultName: "Raahi",
+    summary: "A clean, sturdy twin-compartment organizer that fits effortlessly on compact desks, shelves, or craft tables. Deeper and taller than a standard pen bar so markers, brushes, scissors, and pens stay neatly separated in two spacious bays.",
+    fits: [
+      { item: "Pens & pencils", detail: "Holds ~14–18 upright per compartment" },
+      { item: "Markers & highlighters", detail: "Tall 10.2 cm (4 in) wall support" },
+      { item: "Scissors & brushes", detail: "Generous 7.8 cm interior depth" },
+      { item: "Tidy dual sorting", detail: "Keep daily pens & art tools separate" }
+    ],
+    idealFor: "Study tables, office desks, art corners & minimalist shelves",
+    referenceUrl: "https://www.instagram.com/gypsytoystudio/",
+    referenceLabel: "Ask on Instagram"
+  },
+  {
+    id: "cutout-handle-storage-tote",
+    code: "07",
+    title: "Cutout Handle Wooden Storage Tote",
+    shortTitle: "Cutout Handle Tote",
+    subtitle: "Large Carry Box • Integrated Side Handle Cutouts",
+    defaultColor: "Blue",
+    dims: { w: 22.9, d: 12.7, h: 20.3, wall: 0.6 },
+    dimensionsCm: "22.9 × 12.7 × 20.3 cm",
+    dimensionsIn: "9 × 5 × 8 in",
+    compartments: "1 spacious open bay + dual cutout side handles",
+    weight: "~780 g",
+    image: "Images/cutout-handle-tote.png",
+    dimsImage: "Images/cutout-handle-tote-dims.png",
+    supportsName: true,
+    defaultName: "Yuvaan",
+    summary: "A tall, generous carry tote crafted with smooth raised side ears and ergonomic oval cutout handles on both ends. Ideal for storing storybooks, drawing pads, toy figurines, or full stationery sets with effortless room-to-room carrying.",
+    fits: [
+      { item: "Books & activity pads", detail: "21.7 cm wide upright interior" },
+      { item: "Art & coloring kits", detail: "Deep 11.5 cm internal storage bay" },
+      { item: "Soft toys & blocks", detail: "Tall 20.3 cm (8 in) raised side support" },
+      { item: "Easy two-hand carry", detail: "Smooth arched handle cutouts on both sides" }
+    ],
+    idealFor: "Kids' bedrooms, playrooms, nursery organization & birthday gifts",
+    referenceUrl: "https://www.zwende.com/collections/gypsy-toy-studio",
+    referenceLabel: "View on Zwende"
+  },
+  {
+    id: "drawer-desk-organizer",
+    code: "08",
+    title: "Slanted Desk Organizer with Drawer",
+    shortTitle: "Drawer Organizer",
+    subtitle: "Multi-Tier • 3 Slanted Slots, 2 Rear Bays & Pull-Out Drawer",
+    defaultColor: "Pink",
+    dims: { w: 24, d: 22, h: 17, wall: 0.6 },
+    dimensionsCm: "24 × 22 × 17 cm",
+    dimensionsIn: "9.4 × 8.7 × 6.7 in",
+    compartments: "7 zones (3 slanted slots + 2 rear bays + 2-slot drawer)",
+    weight: "~1.2 kg",
+    image: "Images/drawer-desk-organizer.png",
+    dimsImage: "Images/drawer-desk-organizer-dims.png",
+    supportsName: false,
+    defaultName: "",
+    summary: "Our largest all-in-one study and craft station. Combines three angled front slots for quick-grab stationery, two deep full-height rear bays for tall tools or notebooks, and a smooth pull-out lower drawer split into two compartments.",
+    fits: [
+      { item: "Pens, brushes & markers", detail: "3 angled front compartments" },
+      { item: "Notebooks, rulers & tall tools", detail: "2 wide deep rear bays (17 cm tall)" },
+      { item: "Erasers, clips & tapes", detail: "Divided 2-section pull-out drawer" },
+      { item: "Complete desk hub", detail: "Full 24 × 22 cm (9.4 × 8.7 in) footprint" }
+    ],
+    idealFor: "Full study stations, teen desks, art & craft studios & dressing tables",
     referenceUrl: "https://www.instagram.com/gypsytoystudio/",
     referenceLabel: "Ask on Instagram"
   }

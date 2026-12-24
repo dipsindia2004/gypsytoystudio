@@ -208,7 +208,7 @@
       return {
         faces,
         dims: { w: W, d: D, h: H },
-        frontPlate: { x: 0, y: Hf * 0.5, z: D / 2 + 0.16, maxW: 12, fontSize: 3.1 }
+        frontPlate: { x: 0, y: Hf * 0.5, z: D / 2 + 0.16, maxW: 16.2, fontSize: 3.1 }
       };
     }
 
@@ -229,7 +229,7 @@
       return {
         faces,
         dims: { w: W, d: D, h: H },
-        frontPlate: { x: 0, y: H * 0.5, z: D / 2 + 0.16, maxW: 12, fontSize: 3.1 }
+        frontPlate: { x: 0, y: H * 0.5, z: D / 2 + 0.16, maxW: 17.2, fontSize: 3.1 }
       };
     }
 
@@ -263,7 +263,7 @@
       return {
         faces,
         dims: { w: W, d: D, h: H },
-        frontPlate: { x: 0, y: Hbox * 0.52, z: D / 2 + 0.16, maxW: 11.5, fontSize: 2.9 }
+        frontPlate: { x: 0, y: Hbox * 0.52, z: D / 2 + 0.16, maxW: 15.2, fontSize: 2.9 }
       };
     }
 
@@ -297,6 +297,138 @@
       side.push([-D / 2, H]);
       pushExtrudeX(faces, side, -W / 2, -W / 2 + t, rgb);
       pushExtrudeX(faces, side, W / 2 - t, W / 2, rgb);
+
+      return {
+        faces,
+        dims: { w: W, d: D, h: H },
+        frontPlate: null
+      };
+    }
+
+    if (productId === "two-slot-stationery-organizer") {
+      // 15.2 x 9 x 10.2 cm — 2 equal deep compartments
+      const W = 15.2, D = 9, H = 10.2, t = 0.6;
+      pushBox(faces, -W / 2, W / 2, 0, t, -D / 2, D / 2, innerRgb, { ao: 0.85 });
+      pushBox(faces, -W / 2, W / 2, t, H, -D / 2, -D / 2 + t, rgb); // Back
+      pushBox(faces, -W / 2, W / 2, t, H, D / 2 - t, D / 2, rgb); // Front
+      pushBox(faces, -W / 2, -W / 2 + t, t, H, -D / 2 + t, D / 2 - t, rgb); // Left
+      pushBox(faces, W / 2 - t, W / 2, t, H, -D / 2 + t, D / 2 - t, rgb); // Right
+      // Single center divider
+      pushBox(faces, -t / 2, t / 2, t, H - 0.05, -D / 2 + t, D / 2 - t, innerRgb, { ao: 0.94 });
+
+      return {
+        faces,
+        dims: { w: W, d: D, h: H },
+        frontPlate: { x: 0, y: H * 0.5, z: D / 2 + 0.16, maxW: 13.4, fontSize: 3.1 }
+      };
+    }
+
+    if (productId === "cutout-handle-storage-tote") {
+      // 22.9 x 12.7 x 20.3 cm — large open carry box + raised side ears with true cutout grip holes
+      const W = 22.9, D = 12.7, H = 20.3, Hbox = 13.8, t = 0.6;
+      pushBox(faces, -W / 2, W / 2, 0, t, -D / 2, D / 2, innerRgb, { ao: 0.84 });
+      pushBox(faces, -W / 2 + t, W / 2 - t, t, Hbox, -D / 2, -D / 2 + t, rgb); // Back
+      pushBox(faces, -W / 2 + t, W / 2 - t, t, Hbox, D / 2 - t, D / 2, rgb); // Front
+
+      // Build left & right side walls with a genuine open handle cutout window!
+      function buildCutoutSide(x0, x1) {
+        // Lower solid wall up to cutout bottom
+        const holeBot = Hbox + 1.0;
+        const holeTop = H - 2.0;
+        const holeHalfZ = 2.6;
+        pushBox(faces, x0, x1, 0, holeBot, -D / 2, D / 2, rgb);
+        // Rear ear pillar
+        pushBox(faces, x0, x1, holeBot, holeTop, -D / 2, -holeHalfZ, rgb);
+        // Front ear pillar
+        pushBox(faces, x0, x1, holeBot, holeTop, holeHalfZ, D / 2, rgb);
+        // Tapered arched top handle bridge
+        const bridge = [
+          [-D / 2, holeTop],
+          [D / 2, holeTop],
+          [D / 2 - 1.1, H - 0.5],
+          [holeHalfZ + 0.6, H],
+          [-holeHalfZ - 0.6, H],
+          [-D / 2 + 1.1, H - 0.5]
+        ];
+        pushExtrudeX(faces, bridge, x0, x1, rgb);
+      }
+
+      buildCutoutSide(-W / 2, -W / 2 + t);
+      buildCutoutSide(W / 2 - t, W / 2);
+
+      return {
+        faces,
+        dims: { w: W, d: D, h: H },
+        frontPlate: { x: 0, y: Hbox * 0.42, z: D / 2 + 0.16, maxW: 20.8, fontSize: 3.3 }
+      };
+    }
+
+    if (productId === "drawer-desk-organizer") {
+      // 24 x 22 x 17 cm — 3 slanted front slots + 2 deep rear bays + pulled-out 2-slot lower drawer
+      const W = 24, D = 22, H = 17, t = 0.6;
+      const shelfY = 6.2; // bottom drawer ceiling / upper compartment floor
+      const Hfront = 10.6; // front lip height above floor
+      const zSlopeEnd = -1.8; // rear edge of sloped front row
+      const zRearMid = -6.8; // divider between the 2 wide rear bays
+      const pullOut = 5.6; // draw pulled forward to clearly showcase its 2 slots!
+
+      // Main housing floor & back wall
+      pushBox(faces, -W / 2, W / 2, 0, t, -D / 2, D / 2, innerRgb, { ao: 0.78 });
+      pushBox(faces, -W / 2 + t, W / 2 - t, t, H, -D / 2, -D / 2 + t, rgb);
+      // Horizontal floor separating lower drawer bay from upper compartments
+      pushBox(faces, -W / 2 + t, W / 2 - t, shelfY, shelfY + t, -D / 2 + t, D / 2, innerRgb, { ao: 0.88 });
+      // Upper front lip above the drawer
+      pushBox(faces, -W / 2 + t, W / 2 - t, shelfY + t, Hfront, D / 2 - t, D / 2, rgb);
+
+      // Sloped outer side walls (exact silhouette from PDF!)
+      const sideProfile = [
+        [-D / 2, 0],
+        [D / 2, 0],
+        [D / 2, Hfront],
+        [zSlopeEnd, H],
+        [-D / 2, H]
+      ];
+      pushExtrudeX(faces, sideProfile, -W / 2, -W / 2 + t, rgb);
+      pushExtrudeX(faces, sideProfile, W / 2 - t, W / 2, rgb);
+
+      // Wall separating slanted front slots from 2 deep rear bays
+      pushBox(faces, -W / 2 + t, W / 2 - t, shelfY + t, H - 0.05, zSlopeEnd - t / 2, zSlopeEnd + t / 2, innerRgb, { ao: 0.93 });
+      // Rear bay divider (creates 2 wide full-depth rear bays)
+      pushBox(faces, -W / 2 + t, W / 2 - t, shelfY + t, H - 0.05, zRearMid - t / 2, zRearMid + t / 2, innerRgb, { ao: 0.93 });
+
+      // 2 sloped inner dividers creating 3 slanted front compartments
+      const innerW = W - 2 * t;
+      const dx1 = -W / 2 + t + innerW / 3;
+      const dx2 = -W / 2 + t + (2 * innerW) / 3;
+      const divSlope = [
+        [zSlopeEnd + t / 2, shelfY + t],
+        [D / 2 - t, shelfY + t],
+        [D / 2 - t, Hfront - 0.05],
+        [zSlopeEnd + t / 2, H - 0.05]
+      ];
+      pushExtrudeX(faces, divSlope, dx1 - t / 2, dx1 + t / 2, innerRgb, { ao: 0.94 });
+      pushExtrudeX(faces, divSlope, dx2 - t / 2, dx2 + t / 2, innerRgb, { ao: 0.94 });
+
+      // Pulled-out lower drawer with 2 compartments!
+      const dW = W - 2 * t - 0.5;
+      const dZ0 = -1.5 + pullOut;
+      const dZ1 = D / 2 + pullOut;
+      const dY0 = t + 0.1;
+      const dY1 = shelfY - 0.25;
+      const drawerRgb = [
+        clamp(rgb[0] + 10, 0, 255),
+        clamp(rgb[1] + 10, 0, 255),
+        clamp(rgb[2] + 10, 0, 255)
+      ];
+      pushBox(faces, -dW / 2, dW / 2, dY0, dY0 + 0.5, dZ0, dZ1, innerRgb, { ao: 0.84 }); // Drawer floor
+      pushBox(faces, -dW / 2, dW / 2, dY0 + 0.5, dY1, dZ1 - t, dZ1, drawerRgb); // Drawer front
+      pushBox(faces, -dW / 2, dW / 2, dY0 + 0.5, dY1, dZ0, dZ0 + t, drawerRgb); // Drawer back
+      pushBox(faces, -dW / 2, -dW / 2 + t, dY0 + 0.5, dY1, dZ0 + t, dZ1 - t, drawerRgb); // Drawer left
+      pushBox(faces, dW / 2 - t, dW / 2, dY0 + 0.5, dY1, dZ0 + t, dZ1 - t, drawerRgb); // Drawer right
+      // Center divider inside drawer -> 2 side-by-side zones
+      pushBox(faces, -t / 2, t / 2, dY0 + 0.5, dY1 - 0.1, dZ0 + t, dZ1 - t, innerRgb, { ao: 0.92 });
+      // Subtle finger-pull notch hint on top edge of drawer front
+      pushBox(faces, -2.0, 2.0, dY1 - 1.0, dY1 + 0.02, dZ1 - t - 0.02, dZ1 + 0.04, [65, 58, 54], { ao: 0.72, stroke: 0.05 });
 
       return {
         faces,
@@ -445,23 +577,29 @@
     const bx = (pY.x - pC.x) / halfH;
     const by = (pY.y - pC.y) / halfH;
 
-    // Approximate scale factor from camera projection
-    const fontPx = clean.length > 6 ? plate.fontSize * 0.86 : plate.fontSize;
-
     ctx.save();
     ctx.transform(ax, ay, bx, by, pC.x, pC.y);
+    // Measure at base size and auto-scale down smoothly so ANY length fits across the front box width
+    let fontPx = plate.fontSize;
     ctx.font = `400 ${fontPx}px "Pacifico", "Brush Script MT", cursive`;
+    const measuredW = ctx.measureText(clean).width || 0;
+    const maxW = plate.maxW || 15;
+    if (measuredW > maxW && measuredW > 0) {
+      fontPx = Math.max(0.75, fontPx * (maxW / measuredW));
+      ctx.font = `400 ${fontPx}px "Pacifico", "Brush Script MT", cursive`;
+    }
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.globalAlpha = clamp((facingZ - 0.1) * 1.4, 0, 1);
 
-    // Subtle 3D white extrusion shadow
+    // Subtle 3D white extrusion shadow scaled proportionally with text size
+    const sh = clamp(fontPx / 3.1, 0.35, 1.0);
     ctx.fillStyle = "rgba(35, 31, 29, 0.24)";
-    ctx.fillText(clean, 0.18, 0.26);
+    ctx.fillText(clean, 0.18 * sh, 0.26 * sh, maxW);
     ctx.fillStyle = "rgba(215, 210, 205, 0.95)";
-    ctx.fillText(clean, 0.08, 0.12);
+    ctx.fillText(clean, 0.08 * sh, 0.12 * sh, maxW);
     ctx.fillStyle = "#FFFFFF";
-    ctx.fillText(clean, 0, 0);
+    ctx.fillText(clean, 0, 0, maxW);
     ctx.restore();
   }
 
@@ -579,7 +717,8 @@
     }
 
     const model = buildProductModel(config.productId, config.rgb);
-    const maxSpan = Math.max(model.dims.w, model.dims.d, model.dims.h) * (config.showDims ? 1.32 : 1.08);
+    const effectiveDepth = config.productId === "drawer-desk-organizer" ? model.dims.d + 6 : model.dims.d;
+    const maxSpan = Math.max(model.dims.w, effectiveDepth, model.dims.h) * (config.showDims ? 1.32 : 1.08);
     const baseScale = (Math.min(cssW, cssH) * (config.fillFactor || 0.68)) / maxSpan;
     const scale = baseScale * (config.zoom || 1.0);
     const targetY = model.dims.h * 0.48;
@@ -607,13 +746,13 @@
     }
   }
 
-  // Render all 5 products side by side at ONE TRUE shared cm scale
+  // Render all products side by side at ONE TRUE shared cm scale
   function renderScaleLineup(canvas, products, rgb, selectedId) {
     if (!canvas) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const rect = canvas.getBoundingClientRect();
-    const cssW = Math.max(320, rect.width || 960);
-    const cssH = Math.max(220, rect.height || 260);
+    const cssW = Math.max(320, rect.width || 1100);
+    const cssH = Math.max(220, rect.height || 270);
     if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
       canvas.width = Math.round(cssW * dpr);
       canvas.height = Math.round(cssH * dpr);
@@ -626,7 +765,8 @@
     // Light blueprint floor baseline
     const floorY = cssH - 58;
     const slotW = cssW / products.length;
-    const pxPerCm = Math.min(slotW / 28, (floorY - 34) / 21);
+    const maxH = Math.max(...products.map((p) => p.dims.h), 20);
+    const pxPerCm = Math.min(slotW / 29, (floorY - 30) / (maxH + 3.5));
 
     // Subtle horizontal height gridlines (every 5 cm)
     ctx.save();
