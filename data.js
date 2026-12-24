@@ -9,9 +9,6 @@ const STORE_CONFIG = {
   zwendeUrl: "https://www.zwende.com/collections/gypsy-toy-studio",
   instagramHandle: "@gypsytoystudio",
   instagramUrl: "https://www.instagram.com/gypsytoystudio/",
-  // Replace with your real contact details to activate direct Email / WhatsApp buttons:
-  email: "hello@gypsytoystudio.com",
-  whatsappNumber: "", // e.g. "919876543210" (digits only with country code)
   material: "Handcrafted Painted MDF Wood",
   care: "Wipe gently with a dry or slightly damp soft cloth"
 };

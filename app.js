@@ -516,18 +516,6 @@
 
     $("enqMessage").value = msg;
 
-    const emailTo = STORE_CONFIG.email || "hello@gypsytoystudio.com";
-    $("emailEnquiryBtn").href = `mailto:${emailTo}?subject=${encodeURIComponent(`Enquiry: ${p.title} (${color.label})`)}&body=${encodeURIComponent(msg)}`;
-
-    const waBtn = $("whatsappEnquiryBtn");
-    const waDigits = String(STORE_CONFIG.whatsappNumber || "").replace(/\D/g, "");
-    if (waDigits) {
-      waBtn.hidden = false;
-      waBtn.href = `https://wa.me/${waDigits}?text=${encodeURIComponent(msg)}`;
-    } else {
-      waBtn.hidden = true;
-    }
-
     return msg;
   }
 

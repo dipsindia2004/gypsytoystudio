@@ -28,6 +28,20 @@
     return [a[0] / l, a[1] / l, a[2] / l];
   }
 
+  // Newell's method: exact normal for ANY convex OR concave polygon
+  function computeFaceNormal(verts) {
+    let nx = 0, ny = 0, nz = 0;
+    const n = verts.length;
+    for (let i = 0; i < n; i++) {
+      const a = verts[i];
+      const b = verts[(i + 1) % n];
+      nx += (a[1] - b[1]) * (a[2] + b[2]);
+      ny += (a[2] - b[2]) * (a[0] + b[0]);
+      nz += (a[0] - b[0]) * (a[1] + b[1]);
+    }
+    return vecNorm([nx, ny, nz]);
+  }
+
   function clamp(v, lo, hi) {
     return Math.max(lo, Math.min(hi, v));
   }
@@ -103,28 +117,34 @@
     }
   }
 
-  // Cylinder along X axis (for wooden dowel handle)
-  function pushCylinderX(faces, x0, x1, cy, cz, r, segs, rgb) {
-    const ring0 = [];
-    const ring1 = [];
-    for (let i = 0; i < segs; i++) {
-      const ang = (i / segs) * Math.PI * 2;
-      const y = cy + Math.sin(ang) * r;
-      const z = cz + Math.cos(ang) * r;
-      ring0.push([x0, y, z]);
-      ring1.push([x1, y, z]);
+  // Cylinder along X axis split into axial slices so painter's-order Z-sorting stays exact from every angle
+  function pushCylinderX(faces, x0, x1, cy, cz, r, segs, rgb, slices = 14) {
+    const len = x1 - x0;
+    const dx = len / slices;
+    for (let s = 0; s < slices; s++) {
+      const sx0 = x0 + s * dx;
+      const sx1 = x0 + (s + 1) * dx;
+      const ring0 = [];
+      const ring1 = [];
+      for (let i = 0; i < segs; i++) {
+        const ang = (i / segs) * Math.PI * 2;
+        const y = cy + Math.sin(ang) * r;
+        const z = cz + Math.cos(ang) * r;
+        ring0.push([sx0, y, z]);
+        ring1.push([sx1, y, z]);
+      }
+      for (let i = 0; i < segs; i++) {
+        const ni = (i + 1) % segs;
+        faces.push({
+          verts: [ring0[i], ring1[i], ring1[ni], ring0[ni]],
+          rgb,
+          ao: 1.0,
+          stroke: 0.0
+        });
+      }
+      if (s === 0) faces.push({ verts: ring0, rgb, ao: 0.9, stroke: 0.08 });
+      if (s === slices - 1) faces.push({ verts: [...ring1].reverse(), rgb, ao: 0.9, stroke: 0.08 });
     }
-    for (let i = 0; i < segs; i++) {
-      const ni = (i + 1) % segs;
-      faces.push({
-        verts: [ring0[i], ring1[i], ring1[ni], ring0[ni]],
-        rgb,
-        ao: 1.0,
-        stroke: 0.04
-      });
-    }
-    faces.push({ verts: ring0, rgb, ao: 0.9, stroke: 0.1 });
-    faces.push({ verts: [...ring1].reverse(), rgb, ao: 0.9, stroke: 0.1 });
   }
 
   // Raised 3D leaf cutout mounted on +Z face of pen cup
@@ -234,31 +254,48 @@
     }
 
     if (productId === "wooden-handle-storage-caddy") {
-      // 17 x 10 x 15 cm — open carry box + tapered gables + natural wood dowel handle
+      // 17 x 10 x 15 cm — open carry box + accurate curved gables + smooth wood dowel handle
+      // Split into non-overlapping slabs so Z-sorting stays rock-solid from every 360° angle!
       const W = 17, D = 10, H = 15, Hbox = 7.8, t = 0.6;
-      pushBox(faces, -W / 2, W / 2, 0, t, -D / 2, D / 2, innerRgb, { ao: 0.85 });
+      // Interior floor & front/back walls (strictly between gables — zero coplanar overlap)
+      pushBox(faces, -W / 2 + t, W / 2 - t, 0, t, -D / 2, D / 2, innerRgb, { ao: 0.85 });
       pushBox(faces, -W / 2 + t, W / 2 - t, t, Hbox, -D / 2, -D / 2 + t, rgb); // Back
       pushBox(faces, -W / 2 + t, W / 2 - t, t, Hbox, D / 2 - t, D / 2, rgb); // Front
 
-      // Smooth tapered side gable profile (exact caddy ears)
-      const gable = [
-        [-D / 2, 0],
-        [D / 2, 0],
-        [D / 2, Hbox + 1.0],
-        [D / 2 - 0.9, Hbox + 2.8],
-        [D / 2 - 2.3, H - 1.5],
-        [1.4, H - 0.3],
-        [0, H],
-        [-1.4, H - 0.3],
-        [-D / 2 + 2.3, H - 1.5],
-        [-D / 2 + 0.9, Hbox + 2.8],
-        [-D / 2, Hbox + 1.0]
+      // Split upper ear into TWO horizontal bands right below the dowel (Hbox..12.1 and 12.1..H)
+      // so painter's-order Z-sorting of the wooden dowel vs solid outer gables is mathematically exact!
+      const earLower = [
+        [-D / 2, Hbox],
+        [D / 2, Hbox],
+        [D / 2, 9.2],
+        [4.2, 10.6],
+        [3.35, 12.1],
+        [-3.35, 12.1],
+        [-4.2, 10.6],
+        [-D / 2, 9.2]
       ];
-      pushExtrudeX(faces, gable, -W / 2, -W / 2 + t, rgb);
-      pushExtrudeX(faces, gable, W / 2 - t, W / 2, rgb);
+      const earTop = [
+        [-3.35, 12.1],
+        [3.35, 12.1],
+        [2.7, 13.8],
+        [2.2, H - 0.3],
+        [1.7, H],
+        [-1.7, H],
+        [-2.2, H - 0.3],
+        [-2.7, 13.8]
+      ];
+      // Lower solid gable base (0..Hbox)
+      pushBox(faces, -W / 2, -W / 2 + t, 0, Hbox, -D / 2, D / 2, rgb);
+      pushBox(faces, W / 2 - t, W / 2, 0, Hbox, -D / 2, D / 2, rgb);
+      // Mid concave shoulder (Hbox..12.1)
+      pushExtrudeX(faces, earLower, -W / 2, -W / 2 + t, rgb);
+      pushExtrudeX(faces, earLower, W / 2 - t, W / 2, rgb);
+      // Top handle ear collar (12.1..H) — encloses the wooden dowel cleanly at y = 13.1!
+      pushExtrudeX(faces, earTop, -W / 2, -W / 2 + t, rgb);
+      pushExtrudeX(faces, earTop, W / 2 - t, W / 2, rgb);
 
-      // Solid natural wood dowel handle spanning across gables
-      pushCylinderX(faces, -W / 2 + t * 0.6, W / 2 - t * 0.6, H - 1.7, 0, 0.72, 16, woodDowelRgb);
+      // Solid natural wood dowel handle spanning cleanly inside the two gables (16 axial slices)
+      pushCylinderX(faces, -W / 2 + t, W / 2 - t, H - 1.9, 0, 0.72, 16, woodDowelRgb, 16);
 
       return {
         faces,
@@ -500,18 +537,14 @@
     for (let i = 0; i < faces.length; i++) {
       const f = faces[i];
       const camVerts = f.verts.map(proj.toCam);
-      // Compute face normal in camera space for backface culling & smooth shading
-      const e1 = vecSub(camVerts[1], camVerts[0]);
-      const e2 = vecSub(camVerts[2], camVerts[0]);
-      const nCam = vecNorm(vecCross(e1, e2));
+      // Newell's method computes exact normal even for concave side gables & curved book racks
+      const nCam = computeFaceNormal(camVerts);
 
       // Backface cull (facing away from viewer in cam space: z <= 0)
       if (nCam[2] <= -0.02) continue;
 
       // World-space normal for consistent directional studio light
-      const we1 = vecSub(f.verts[1], f.verts[0]);
-      const we2 = vecSub(f.verts[2], f.verts[0]);
-      const nW = vecNorm(vecCross(we1, we2));
+      const nW = computeFaceNormal(f.verts);
 
       const d1 = Math.max(0, vecDot(nW, light1));
       const d2 = Math.max(0, vecDot(nW, light2));
@@ -529,13 +562,24 @@
       avgZ /= camVerts.length;
 
       const projVerts = f.verts.map(proj.project);
-      drawList.push({
-        projVerts,
-        depth: avgZ * 0.88 + maxZ * 0.12,
-        fill: shadeRGB(f.rgb, light),
-        stroke: shadeRGB(f.rgb, Math.max(0.45, light * 0.68), f.stroke || 0.12),
-        strokeWidth: options.strokeWidth || 0.8
-      });
+      // Check zero stroke suppression for smooth cylinder slices
+      if (f.stroke === 0) {
+        drawList.push({
+          projVerts,
+          depth: avgZ * 0.88 + maxZ * 0.12,
+          fill: shadeRGB(f.rgb, light),
+          stroke: shadeRGB(f.rgb, light),
+          strokeWidth: 0.5
+        });
+      } else {
+        drawList.push({
+          projVerts,
+          depth: avgZ * 0.88 + maxZ * 0.12,
+          fill: shadeRGB(f.rgb, light),
+          stroke: shadeRGB(f.rgb, Math.max(0.45, light * 0.68), f.stroke || 0.12),
+          strokeWidth: options.strokeWidth || 0.8
+        });
+      }
     }
 
     drawList.sort((a, b) => a.depth - b.depth);
