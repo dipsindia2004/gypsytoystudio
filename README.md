@@ -1,8 +1,8 @@
 # Gypsy Toy Studio — Interactive 3D Product Portfolio
 
-A clean, mobile-friendly **3D Product Portfolio** showcasing all **8 handcrafted MDF wooden products** from Gypsy Toy Studio, with **6 painted color variations** on every product and a prefilled **Enquire** modal.
+A clean, mobile-friendly **3D Product Portfolio** showcasing all **9 handcrafted MDF wooden products** from Gypsy Toy Studio, with **6 painted color variations** on every product and a prefilled **Enquire** modal.
 
-## Products (8 Handcrafted Silhouettes)
+## Products (9 Handcrafted Silhouettes)
 1. **Stepped Wooden Desk Organizer** — `18 × 18 × 9.5 cm` (`7 × 7 × 3.7 in`)
 2. **3-Slot Compact Stationery Organizer** — `19 × 8 × 8.5 cm` (`7.5 × 3 × 3.1 in`)
 3. **Wooden Handle Storage Caddy** — `17 × 10 × 15 cm` (`6.7 × 3.9 × 5.9 in`)
@@ -11,6 +11,7 @@ A clean, mobile-friendly **3D Product Portfolio** showcasing all **8 handcrafted
 6. **2-Slot Wooden Stationery Organizer** — `15.2 × 9 × 10.2 cm` (`6 × 3.5 × 4 in`)
 7. **Cutout Handle Wooden Storage Tote** — `22.9 × 12.7 × 20.3 cm` (`9 × 5 × 8 in`)
 8. **Slanted Desk Organizer with Drawer** — `24 × 22 × 17 cm` (`9.4 × 8.7 × 6.7 in`)
+9. **Wooden Money Bank (Piggy Bank)** — `17.8 × 9.1 × 20.3 cm` (`7 × 3.6 × 8 in`, box `7"` H + `1"` legs)
 
 ## Features
 - **Interactive 3D Viewer** (`engine3d.js`) — Zero-dependency real-cm 3D model renderer (drag 360°, pinch/scroll/slider zoom, 45° step buttons, auto-rotate, reset camera).

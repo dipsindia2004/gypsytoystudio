@@ -218,14 +218,14 @@ h1, h2, h3 {
   outline-offset: 2px;
 }
 
-/* 8-Product Selector Strip (4×2 clean desktop grid, dropdown on mobile) */
+/* 9-Product Selector Strip (clean symmetrical 3×3 desktop grid, dropdown on mobile) */
 .selector-strip {
   padding: 18px 0 6px;
 }
 
 .product-tabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -1000,7 +1000,7 @@ h1, h2, h3 {
 
 #scaleLineupCanvas {
   width: 100%;
-  min-width: 960px;
+  min-width: 1080px;
   height: 270px;
   display: block;
 }

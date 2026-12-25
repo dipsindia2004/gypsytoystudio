@@ -250,5 +250,32 @@ const PRODUCTS = [
     idealFor: "Full study stations, teen desks, art & craft studios & dressing tables",
     referenceUrl: "https://www.instagram.com/gypsytoystudio/",
     referenceLabel: "Ask on Instagram"
+  },
+  {
+    id: "wooden-money-bank",
+    code: "09",
+    title: "Wooden Money Bank (Piggy Bank)",
+    shortTitle: "Money Bank",
+    subtitle: "Clear Window • Top Coin Slot • Wood Legs",
+    defaultColor: "Green",
+    dims: { w: 17.8, d: 9.1, h: 20.3, wall: 0.6 },
+    dimensionsCm: "17.8 × 9.1 × 20.3 cm",
+    dimensionsIn: "7 × 3.6 × 8 in (box 7″ H + 1″ legs)",
+    compartments: "Hollow savings box + acrylic front window + removable back panel",
+    weight: "~750 g",
+    image: "Images/wooden-money-bank.png",
+    dimsImage: "Images/wooden-money-bank-views.png",
+    supportsName: false,
+    defaultName: "",
+    summary: "A charming handcrafted wooden piggy bank raised on four tapered natural wood legs. Drop coins or folded notes through the slim top slot, watch savings grow through the clear front acrylic window, and open the recessed removable back panel whenever you're ready.",
+    fits: [
+      { item: "Coins & folded notes", detail: "Slim top slot accepts Indian coins & currency" },
+      { item: "Clear viewing window", detail: "See savings fill up through front acrylic pane" },
+      { item: "Easy back access", detail: "Recessed removable back panel with maker plaque" },
+      { item: "Raised display stand", detail: "4 sturdy tapered natural wood legs" }
+    ],
+    idealFor: "Kids' rooms, teaching saving habits, birthday gifts & return favors",
+    referenceUrl: "https://www.instagram.com/gypsytoystudio/",
+    referenceLabel: "Ask on Instagram"
   }
 ];

@@ -147,6 +147,27 @@
     }
   }
 
+  // Tapered vertical wood leg frustum along Y axis (wider at top)
+  function pushTaperedLegY(faces, cx, cz, y0, y1, rBot, rTop, segs, rgb) {
+    const bot = [];
+    const top = [];
+    for (let i = 0; i < segs; i++) {
+      const ang = (i / segs) * Math.PI * 2;
+      bot.push([cx + Math.cos(ang) * rBot, y0, cz + Math.sin(ang) * rBot]);
+      top.push([cx + Math.cos(ang) * rTop, y1, cz + Math.sin(ang) * rTop]);
+    }
+    for (let i = 0; i < segs; i++) {
+      const ni = (i + 1) % segs;
+      faces.push({
+        verts: [bot[i], top[i], top[ni], bot[ni]],
+        rgb,
+        ao: 0.96,
+        stroke: 0.0
+      });
+    }
+    faces.push({ verts: bot, rgb, ao: 0.72, stroke: 0.06 });
+  }
+
   // Raised 3D leaf cutout mounted on +Z face of pen cup
   function pushLeaf(faces, cx, cy, zBase, scaleX, scaleY, angleDeg, rgb) {
     const thick = 0.24;
@@ -474,6 +495,143 @@
       };
     }
 
+    if (productId === "wooden-money-bank") {
+      // 17.8 x 9.1 x 20.3 cm (7" W x 3.6" D x 8" H total; 7" box + 1" legs)
+      // Built as a clean solid shell + flush depth-biased face layers so 3/4, top, back & side views never clip!
+      const W = 17.8, D = 9.1, H = 20.3, legH = 2.5;
+      const boxY0 = legH;
+      const boxY1 = H;
+      const winX = 4.6;
+      const winY0 = boxY0 + 3.4;
+      const winY1 = boxY1 - 4.0;
+      const legRgb = [196, 166, 134];
+      const darkInterior = [34, 38, 36];
+      const glassRgb = [184, 214, 210];
+      const recessEdge = [
+        Math.round(rgb[0] * 0.72),
+        Math.round(rgb[1] * 0.72),
+        Math.round(rgb[2] * 0.72)
+      ];
+
+      // 4 tapered natural wood legs cleanly underneath the box (y = 0..legH)
+      const lx = W / 2 - 2.3;
+      const lz = D / 2 - 2.0;
+      pushTaperedLegY(faces, -lx,  lz, 0, legH, 0.72, 1.25, 12, legRgb);
+      pushTaperedLegY(faces,  lx,  lz, 0, legH, 0.72, 1.25, 12, legRgb);
+      pushTaperedLegY(faces, -lx, -lz, 0, legH, 0.72, 1.25, 12, legRgb);
+      pushTaperedLegY(faces,  lx, -lz, 0, legH, 0.72, 1.25, 12, legRgb);
+
+      // Clean solid main painted MDF box shell with exact parent-attached overlays!
+      // Because overlays draw immediately after their own parent wall, they can NEVER distort or Z-fight!
+      pushBox(faces, -W / 2, W / 2, boxY0, boxY1, -D / 2, D / 2, rgb);
+      const boxStart = faces.length - 6;
+      const frontFace = faces[boxStart + 0]; // Front +Z
+      const backFace  = faces[boxStart + 1]; // Back -Z
+      const topFace   = faces[boxStart + 4]; // Top +Y
+
+      const zF = D / 2 + 0.01;
+      const zB = -D / 2 - 0.01;
+      const yT = boxY1 + 0.01;
+
+      // Front wall overlays: window bevel -> dark interior -> acrylic glass -> diagonal sheen
+      frontFace.overlays = [
+        {
+          verts: [
+            [-winX - 0.35, winY0 - 0.35, zF],
+            [ winX + 0.35, winY0 - 0.35, zF],
+            [ winX + 0.35, winY1 + 0.35, zF],
+            [-winX - 0.35, winY1 + 0.35, zF]
+          ],
+          rgb: recessEdge,
+          ao: 0.92,
+          stroke: 0.14
+        },
+        {
+          verts: [
+            [-winX, winY0, zF],
+            [ winX, winY0, zF],
+            [ winX, winY1, zF],
+            [-winX, winY1, zF]
+          ],
+          rgb: darkInterior,
+          ao: 0.85,
+          stroke: 0.12
+        },
+        {
+          verts: [
+            [-winX, winY0, zF],
+            [ winX, winY0, zF],
+            [ winX, winY1, zF],
+            [-winX, winY1, zF]
+          ],
+          rgb: glassRgb,
+          ao: 1.08,
+          alpha: 0.24,
+          stroke: 0.18
+        },
+        {
+          verts: [
+            [-winX + 0.2, winY1 - 2.6, zF],
+            [-winX + 0.6, winY1 - 4.2, zF],
+            [-winX + 2.8, winY1 - 0.6, zF],
+            [-winX + 0.8, winY1 - 0.6, zF]
+          ],
+          rgb: [255, 255, 255],
+          ao: 1.0,
+          alpha: 0.28,
+          stroke: 0.0
+        }
+      ];
+
+      // Top wall overlay: slim coin & folded-note slot
+      topFace.overlays = [
+        {
+          verts: [
+            [-4.3, yT,  0.42],
+            [ 4.3, yT,  0.42],
+            [ 4.3, yT, -0.42],
+            [-4.3, yT, -0.42]
+          ],
+          rgb: [30, 32, 30],
+          ao: 0.82,
+          stroke: 0.12
+        }
+      ];
+
+      // Back wall overlays: recessed removable panel + wooden @gypsytoystudio maker plaque
+      const bp = 0.85;
+      backFace.overlays = [
+        {
+          verts: [
+            [ W / 2 - bp, boxY0 + bp, zB],
+            [-W / 2 + bp, boxY0 + bp, zB],
+            [-W / 2 + bp, boxY1 - bp, zB],
+            [ W / 2 - bp, boxY1 - bp, zB]
+          ],
+          rgb: innerRgb,
+          ao: 0.88,
+          stroke: 0.26
+        },
+        {
+          verts: [
+            [ 2.6, boxY1 - 3.6, zB],
+            [-2.6, boxY1 - 3.6, zB],
+            [-2.6, boxY1 - 2.5, zB],
+            [ 2.6, boxY1 - 2.5, zB]
+          ],
+          rgb: [200, 166, 132],
+          ao: 1.0,
+          stroke: 0.22
+        }
+      ];
+
+      return {
+        faces,
+        dims: { w: W, d: D, h: H },
+        frontPlate: null
+      };
+    }
+
     // Default: single-pen-stand (8.5 x 8.5 x 11 cm with 2 raised white 3D leaves)
     const W = 8.5, D = 8.5, H = 11, t = 0.6;
     pushBox(faces, -W / 2, W / 2, 0, t, -D / 2, D / 2, innerRgb, { ao: 0.85 });
@@ -562,20 +720,31 @@
       avgZ /= camVerts.length;
 
       const projVerts = f.verts.map(proj.project);
-      // Check zero stroke suppression for smooth cylinder slices
+      const depth = avgZ * 0.88 + maxZ * 0.12;
+      const overlays = f.overlays
+        ? f.overlays.map((ov) => ({
+            projVerts: ov.verts.map(proj.project),
+            fill: shadeRGB(ov.rgb, (0.48 + d1 * 0.44 + d2 * 0.14 + hemi * 0.12) * (ov.ao || 1.0), ov.alpha),
+            stroke: ov.stroke === 0 ? "transparent" : shadeRGB(ov.rgb, Math.max(0.45, light * 0.68), ov.stroke || 0.12),
+            strokeWidth: ov.stroke === 0 ? 0 : (options.strokeWidth || 0.8)
+          }))
+        : null;
+      // Check zero stroke suppression for smooth cylinder slices & optional alpha glass tint
       if (f.stroke === 0) {
         drawList.push({
           projVerts,
-          depth: avgZ * 0.88 + maxZ * 0.12,
-          fill: shadeRGB(f.rgb, light),
-          stroke: shadeRGB(f.rgb, light),
+          depth,
+          overlays,
+          fill: shadeRGB(f.rgb, light, f.alpha),
+          stroke: shadeRGB(f.rgb, light, f.alpha),
           strokeWidth: 0.5
         });
       } else {
         drawList.push({
           projVerts,
-          depth: avgZ * 0.88 + maxZ * 0.12,
-          fill: shadeRGB(f.rgb, light),
+          depth,
+          overlays,
+          fill: shadeRGB(f.rgb, light, f.alpha),
           stroke: shadeRGB(f.rgb, Math.max(0.45, light * 0.68), f.stroke || 0.12),
           strokeWidth: options.strokeWidth || 0.8
         });
@@ -598,6 +767,26 @@
       ctx.lineJoin = "round";
       ctx.strokeStyle = item.stroke;
       ctx.stroke();
+
+      // Draw any flush surface overlays guaranteed on top of their parent face
+      if (item.overlays) {
+        for (let k = 0; k < item.overlays.length; k++) {
+          const ov = item.overlays[k];
+          ctx.beginPath();
+          ctx.moveTo(ov.projVerts[0].x, ov.projVerts[0].y);
+          for (let j = 1; j < ov.projVerts.length; j++) {
+            ctx.lineTo(ov.projVerts[j].x, ov.projVerts[j].y);
+          }
+          ctx.closePath();
+          ctx.fillStyle = ov.fill;
+          ctx.fill();
+          if (ov.strokeWidth > 0) {
+            ctx.lineWidth = ov.strokeWidth;
+            ctx.strokeStyle = ov.stroke;
+            ctx.stroke();
+          }
+        }
+      }
     }
   }
 
